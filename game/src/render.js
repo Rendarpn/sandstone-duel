@@ -33,6 +33,7 @@ export class Renderer {
     ctx.restore();
     this.drawHud(ctx, game);
     this.drawBanners(ctx, game);
+    this.drawFooter(ctx);
   }
 
   // ---- fighters ----
@@ -637,11 +638,38 @@ export class Renderer {
     ctx.fillText(`ROUNDS  ${game.fighters[0].roundsWon}  —  ${game.fighters[1].roundsWon}`, 640, 392);
     ctx.font = '20px Georgia, serif';
     ctx.fillText('Best of 3 · First to 2 rounds', 640, 430);
-    const pulse = 0.7 + 0.3 * Math.sin(game.now / 250);
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = '#C1272D';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#7E1226';
     ctx.font = 'bold 26px Georgia, serif';
     ctx.fillText('CLICK OR PRESS ENTER FOR REMATCH', 640, 500);
+    ctx.restore();
+  }
+
+  drawFooter(ctx) {
+    // Help bar pinned INSIDE the canvas bottom. The page is exactly the
+    // canvas (1280x800), so a DOM footer below it falls outside the viewport
+    // and clips — this strip is always fully visible, in every phase, and it
+    // is drawn after the banners so KO zoom / shake never move it.
+    ctx.save();
+    ctx.fillStyle = '#2E1A0C';
+    ctx.fillRect(0, 776, VIEW_W, 24);
+    ctx.font = '14px Georgia, serif';
+    ctx.textAlign = 'left';
+    const segs = [
+      ['P1 ', '#F2B705'],
+      ['A/D move · W jump · S block · F jab · G heavy · H special  |  ', '#E8C88F'],
+      ['P2 ', '#F2B705'],
+      ['Arrows · K jab · L heavy · ; special  |  M music · Best of 3 · The floor crumbles.', '#E8C88F'],
+    ];
+    let total = 0;
+    for (const [text] of segs) total += ctx.measureText(text).width;
+    let x = (VIEW_W - total) / 2;
+    const y = 793;
+    for (const [text, colour] of segs) {
+      ctx.fillStyle = colour;
+      ctx.fillText(text, x, y);
+      x += ctx.measureText(text).width;
+    }
     ctx.restore();
   }
 }
