@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Sandstone Duel — Two-Player Fighting Game</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #2E1A0C; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #wrap { width: min(1280px, 100vw); }
+  canvas { display: block; width: 100%; height: auto; background: #F7EBCB; image-rendering: auto; }
+  #help { color: #E8C88F; font: 14px Georgia, serif; text-align: center; padding: 8px 12px 12px; }
+  #help b { color: #F2B705; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+  <div id="help"><b>P1</b> A/D move &middot; W jump &middot; S block &middot; F jab &middot; G heavy &middot; H special &nbsp;|&nbsp; <b>P2</b> Arrows &middot; K jab &middot; L heavy &middot; ; special &nbsp;|&nbsp; M music &middot; Best of 3 &middot; The floor crumbles.</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
