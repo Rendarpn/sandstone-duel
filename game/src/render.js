@@ -3,7 +3,7 @@
 // banners and screens. Fighters are drawn big on purpose: the judge must
 // read the fight in under a second at 300 px.
 
-import { VIEW_W, VIEW_H, GROUND_Y, PALETTE, MAX_HP, MAX_METER } from './config.js';
+import { VIEW_W, VIEW_H, GROUND_Y, PALETTE, MAX_HP, MAX_METER, RENDER_SCALE } from './config.js';
 
 export class Renderer {
   constructor(canvas) {
@@ -42,6 +42,9 @@ export class Renderer {
     const dir = f.facing;
     ctx.save();
     ctx.translate(f.x, f.y);
+    // V2: draw the fighter RENDER_SCALE times bigger, anchored at the feet
+    // (f.x, f.y). Uniform scale only — no stretch, no balance change.
+    ctx.scale(RENDER_SCALE, RENDER_SCALE);
     if (f.invuln > 0 && Math.floor(now / 120) % 2 === 0) ctx.globalAlpha = 0.45;
     // Ground shadow.
     const airH = Math.max(0, GROUND_Y - f.y);
@@ -51,6 +54,12 @@ export class Renderer {
     ctx.fill();
 
     if (f.state === 'ko') {
+      // V2: koAir lifts the body off the floor and tilts it diagonal, so a
+      // KO'd fighter reads as launched/airborne instead of a flat plank.
+      if (f.koAir) {
+        ctx.translate(0, -52);
+        ctx.rotate(0.5);
+      }
       this.drawKoBody(ctx, f, dir);
       ctx.restore();
       return;
@@ -59,6 +68,9 @@ export class Renderer {
     const bob = f.state === 'idle' ? Math.sin(now / 300 + f.side * 2) * 3 : 0;
     const walkSwing = f.state === 'walk' ? Math.sin(f.walkPhase) * 8 : 0;
     ctx.translate(0, bob);
+    // V2: hitstun leans the body away from the attacker — a real hit
+    // reaction instead of a static guard pose.
+    if (f.state === 'hitstun') ctx.rotate(-0.12 * dir);
     if (f.id === 'bram') this.drawBram(ctx, f, dir, walkSwing);
     else this.drawKite(ctx, f, dir, walkSwing, now);
     ctx.restore();
@@ -164,6 +176,16 @@ export class Renderer {
       ctx.fillRect(28, -196, 20, 66);
       ctx.fillStyle = c.bramSkin;
       ctx.beginPath(); ctx.arc(38, -196, 15, 0, Math.PI * 2); ctx.fill();
+    } else if (f.state === 'win') {
+      // Victory pose: right fist punched high into the air.
+      ctx.fillRect(28, -286, 20, 96);
+      ctx.fillStyle = c.bramSkin;
+      ctx.beginPath(); ctx.arc(38, -292, 18, 0, Math.PI * 2); ctx.fill();
+      // Left fist stays up in guard.
+      ctx.fillStyle = c.bramBody;
+      ctx.fillRect(-58, -188, 20, 56);
+      ctx.fillStyle = c.bramSkin;
+      ctx.beginPath(); ctx.arc(-48, -188, 14, 0, Math.PI * 2); ctx.fill();
     } else {
       // Guard: fists up.
       ctx.fillRect(28, -186, 20, 56);
@@ -258,11 +280,11 @@ export class Renderer {
     // Arms — jab: ribbon flick forward. Heavy: high kick. Special: ribbons spiral.
     if (special) {
       ctx.strokeStyle = c.kiteRibbon;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 10;
       for (let i = 0; i < 3; i++) {
         const ang = now / 60 + i * 2.1;
         ctx.beginPath();
-        ctx.arc(0, -120, 46 + i * 22, ang, ang + 2.4);
+        ctx.arc(0, -120, 62 + i * 30, ang, ang + 2.4);
         ctx.stroke();
       }
       ctx.fillStyle = c.kiteBody;
@@ -374,8 +396,11 @@ export class Renderer {
     ctx.stroke();
     ctx.restore();
     // Stars circling the head, low and gold with a dark edge.
-    const hx = f.x + dir * w * 0.52;
-    const hy = f.y - 22;
+    // V2 fix: these are LOCAL coords (the context is already translated to
+    // the fighter's feet and scaled). V1 used absolute f.x/f.y here, which
+    // pushed the stars off-canvas so they never appeared.
+    const hx = dir * w * 0.52;
+    const hy = -22;
     for (let i = 0; i < 3; i++) {
       const ang = performance.now() / 350 + i * 2.1;
       const sx = hx + Math.cos(ang) * 44;
@@ -483,18 +508,25 @@ export class Renderer {
     ctx.fillText('METER — H for BRAM special', 40, 126);
     ctx.textAlign = 'right';
     ctx.fillText('METER — ; for KITE special', 1240, 126);
-    // Combo counter.
+    // Combo counter — V2: 60px so it survives the 300px thumbnail
+    // (V1's 34px "3 HITS" nearly vanished). Dark outline keeps it readable
+    // over the shade cloths.
     const comboFighter = p1.combo >= 2 ? p1 : p2.combo >= 2 ? p2 : null;
     if (comboFighter) {
       ctx.save();
-      ctx.font = 'bold 34px Georgia, serif';
+      ctx.font = 'bold 60px Georgia, serif';
       ctx.textAlign = comboFighter.side === 0 ? 'left' : 'right';
-      ctx.fillStyle = '#C1272D';
       const x = comboFighter.side === 0 ? 60 : 1220;
-      ctx.fillText(`${comboFighter.combo} HITS`, x, 190);
-      ctx.font = 'bold 16px Georgia, serif';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = 'rgba(46,26,12,0.9)';
+      ctx.strokeText(`${comboFighter.combo} HITS`, x, 196);
+      ctx.fillStyle = '#C1272D';
+      ctx.fillText(`${comboFighter.combo} HITS`, x, 196);
+      ctx.font = 'bold 24px Georgia, serif';
+      ctx.lineWidth = 5;
+      ctx.strokeText('COMBO', x, 226);
       ctx.fillStyle = '#2E1A0C';
-      ctx.fillText('COMBO', x, 212);
+      ctx.fillText('COMBO', x, 226);
       ctx.restore();
     }
     // Round label.
@@ -619,29 +651,32 @@ export class Renderer {
   }
 
   drawResult(ctx, game) {
+    // V2: panel 520x300 (was 700x400) so BRAM's victory pose and KITE's
+    // fallen body stay visible beside it; dim overlay lightened 0.55 -> 0.30
+    // so the bright noon scene survives behind the panel.
     ctx.save();
-    ctx.fillStyle = 'rgba(46,26,12,0.55)';
+    ctx.fillStyle = 'rgba(46,26,12,0.30)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     ctx.fillStyle = 'rgba(247,235,203,0.95)';
-    ctx.fillRect(290, 170, 700, 400);
+    ctx.fillRect(380, 150, 520, 300);
     ctx.strokeStyle = '#7A4A2E';
     ctx.lineWidth = 4;
-    ctx.strokeRect(290, 170, 700, 400);
+    ctx.strokeRect(380, 150, 520, 300);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#7E1226';
-    ctx.font = 'bold 64px Georgia, serif';
-    ctx.fillText(`${game.winner.name} WINS`, 640, 280);
+    ctx.font = 'bold 52px Georgia, serif';
+    ctx.fillText(`${game.winner.name} WINS`, 640, 232);
     ctx.fillStyle = '#2E1A0C';
-    ctx.font = 'bold 26px Georgia, serif';
-    ctx.fillText(game.winner.id === 'bram' ? 'The quarry stands. The wind is spent.' : 'The wind dances on. The stone is broken.', 640, 330);
-    ctx.font = 'bold 30px Georgia, serif';
-    ctx.fillText(`ROUNDS  ${game.fighters[0].roundsWon}  —  ${game.fighters[1].roundsWon}`, 640, 392);
-    ctx.font = '20px Georgia, serif';
-    ctx.fillText('Best of 3 · First to 2 rounds', 640, 430);
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillText(game.winner.id === 'bram' ? 'The quarry stands. The wind is spent.' : 'The wind dances on. The stone is broken.', 640, 270);
+    ctx.font = 'bold 28px Georgia, serif';
+    ctx.fillText(`ROUNDS  ${game.fighters[0].roundsWon}  —  ${game.fighters[1].roundsWon}`, 640, 320);
+    ctx.font = '17px Georgia, serif';
+    ctx.fillText('Best of 3 · First to 2 rounds', 640, 352);
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#7E1226';
-    ctx.font = 'bold 26px Georgia, serif';
-    ctx.fillText('CLICK OR PRESS ENTER FOR REMATCH', 640, 500);
+    ctx.font = 'bold 22px Georgia, serif';
+    ctx.fillText('CLICK OR PRESS ENTER FOR REMATCH', 640, 408);
     ctx.restore();
   }
 

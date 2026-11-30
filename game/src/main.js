@@ -123,6 +123,7 @@ export class Game {
     if (winner.roundsWon >= ROUNDS_TO_WIN) {
       this.phase = 'matchEnd';
       this.winner = winner;
+      winner.state = 'win'; // V2: victory pose (visual only)
       this.banner = null;
     }
   }

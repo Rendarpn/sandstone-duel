@@ -5,6 +5,14 @@
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
 export const GROUND_Y = 648;
+// Visual-only render scale (V2): fighters are DRAWN bigger so BRAM reads
+// ~40% of frame height and KITE ~30%. This touches ONLY the canvas
+// transform in render.js — FIGHTER_DEFS w/h, hurtboxes, hitboxes, ranges,
+// speeds and every balance number stay exactly as in V1.
+// Measured from pixels: the DRAWN figures span 262 local units (BRAM,
+// hair-top to feet) and 210 (KITE, topknot to feet), so 1.20 gives
+// BRAM 314px (39.3%) and KITE 252px (31.5%). 1.36 overshot (44.5%/36%).
+export const RENDER_SCALE = 1.20;
 export const GRAVITY = 0.55;
 export const ROUND_TIME = 60;
 export const ROUNDS_TO_WIN = 2;
